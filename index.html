@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aula 2 — Simulador Interativo: MLP (XOR) e Funções de Ativação</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #1e293b;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .math-input {
+      font-family: 'JetBrains Mono', monospace;
+      text-align: center;
+      border: 2px solid #cbd5e1;
+      border-radius: 0.5rem;
+      background-color: #ffffff;
+      color: #0f172a;
+      font-weight: 600;
+      transition: all 0.18s ease;
+      outline: none;
+    }
+
+    .math-input:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+    }
+
+    .input-correct {
+      background-color: #dcfce7 !important;
+      border-color: #16a34a !important;
+      color: #14532d !important;
+      font-weight: 700 !important;
+      animation: popSuccess 0.25s ease;
+    }
+
+    .input-incorrect {
+      background-color: #fee2e2 !important;
+      border-color: #dc2626 !important;
+      color: #7f1d1d !important;
+      font-weight: 600 !important;
+    }
+
+    @keyframes popSuccess {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    .tab-btn {
+      transition: all 0.2s ease;
+    }
+    .tab-btn.active {
+      background-color: #4f46e5;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+    }
+    .tab-btn:not(.active) {
+      background-color: #f1f5f9;
+      color: #475569;
+    }
+    .tab-btn:not(.active):hover {
+      background-color: #e2e8f0;
+      color: #0f172a;
+    }
+
+    .svg-edge {
+      transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+    }
+    .svg-node {
+      transition: fill 0.25s ease, stroke 0.25s ease, filter 0.25s ease;
+    }
+    .node-glow {
+      filter: drop-shadow(0 0 8px rgba(79, 70, 229, 0.5));
+    }
+
+    input[type="range"] {
+      accent-color: #4f46e5;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- STICKY HEADER -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Brand / Title -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="5" cy="7" r="2.2" fill="currentColor" stroke="none"/>
+              <circle cx="5" cy="17" r="2.2" fill="currentColor" stroke="none"/>
+              <circle cx="12.5" cy="6.5" r="2.2" fill="currentColor" stroke="none"/>
+              <circle cx="12.5" cy="17.5" r="2.2" fill="currentColor" stroke="none"/>
+              <circle cx="19.5" cy="12" r="2.4" fill="currentColor" stroke="none"/>
+              <path d="M7 7L10.3 6.6M7 7L10.6 16.2M7 17L10.6 7.8M7 17L10.3 17.4M14.7 7.3L17.6 10.7M14.7 16.7L17.6 13.3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <p class="text-[11px] font-bold tracking-wider uppercase text-indigo-600">
+              Inteligência Artificial • Redes Neurais Artificiais — Aula 2
+            </p>
+            <h1 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
+              Simulador Interativo: MLP (XOR) e Funções de Ativação
+            </h1>
+          </div>
+        </div>
+
+        <!-- Progress + Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-2.5 bg-slate-100 border border-slate-200 rounded-xl px-3 py-1.5">
+            <span class="text-xs font-semibold text-slate-600">Progresso</span>
+            <span id="progress-text" class="font-mono text-xs font-bold text-slate-900">0 / 0 corretos</span>
+            <div class="w-20 h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div id="progress-bar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+          <button onclick="verifyAllInputs()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Verificar Tudo
+          </button>
+          <button onclick="openResetModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-300 text-xs font-semibold transition cursor-pointer">
+            Limpar Campos
+          </button>
+        </div>
+      </div>
+
+      <!-- NAVIGATION TABS -->
+      <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+        <button id="tab-btn-mlp" onclick="switchTab('mlp')" class="tab-btn active inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer">
+          <span>Aba 1: Simulação MLP — XOR Passo a Passo</span>
+          <span id="badge-mlp" class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-white/20">0/26</span>
+        </button>
+        <button id="tab-btn-act" onclick="switchTab('act')" class="tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer">
+          <span>Aba 2: Laboratório de Funções de Ativação</span>
+          <span id="badge-act" class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">0/14</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-7 space-y-7 flex-1">
+
+    <!-- INSTRUCTIONS BANNER -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row items-start gap-3.5">
+      <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 16v-4M12 8h.01" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="text-sm text-slate-700 leading-relaxed space-y-1">
+        <p class="font-bold text-slate-900">Como usar este simulador da Aula 2:</p>
+        <p>
+          Explore o simulador visual e preencha os campos numéricos das tabelas passo a passo. A validação acontece em tempo real ao digitar:
+          <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 font-semibold text-xs border border-emerald-300">Verde = Correto</span>
+          <span class="inline-block px-2 py-0.5 rounded-md bg-rose-100 text-rose-900 font-semibold text-xs border border-rose-300 ml-1">Vermelho = Incorreto</span>.
+          Você pode usar vírgula (<code class="font-mono bg-slate-100 px-1 rounded">-0,5</code>) ou ponto (<code class="font-mono bg-slate-100 px-1 rounded">-0.5</code>). Use as duas abas acima para alternar entre a <strong>MLP do XOR</strong> e o <strong>Laboratório de Funções de Ativação</strong>.
+        </p>
+      </div>
+    </div>
+
+    <!-- CONGRATS BANNER (hidden until 100%) -->
+    <div id="congrats-banner" class="hidden bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-2xl p-5 shadow-md">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="text-lg font-extrabold">Parabéns! 100% da Atividade Concluída!</h2>
+          <p class="text-sm text-emerald-50">Você dominou a propagação direta na MLP para o XOR, o ajuste de pesos por erro e o comportamento das 5 funções de ativação!</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- ABA 1: SIMULAÇÃO MLP — XOR PASSO A PASSO                             -->
+    <!-- =================================================================== -->
+    <div id="panel-mlp" class="space-y-8">
+
+      <!-- SECTION 1A: INTERACTIVE VISUALIZER (SVG MLP + 2-LINES CARTESIAN) -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Visualização Interativa • Arquitetura 2 → 2 → 1</p>
+            <h2 class="text-lg font-extrabold">Simulador Passo a Passo: Conexões da MLP no Problema XOR</h2>
+          </div>
+          <span class="font-mono text-xs bg-slate-800 text-slate-200 border border-slate-700 px-3 py-1 rounded-full self-start sm:self-center">
+            XOR(x₁, x₂) = OR(x₁, x₂) AND NAND(x₁, x₂)
+          </span>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <!-- Controls bar -->
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold uppercase tracking-wide text-slate-500 mr-1">1. Escolha a Entrada (x₁, x₂):</span>
+              <button onclick="selectXorInput(0,0)" id="in-btn-00" class="xor-in-btn px-3 py-1.5 rounded-lg font-mono text-xs font-bold border transition cursor-pointer bg-indigo-600 text-white border-indigo-600">(0, 0) → 0</button>
+              <button onclick="selectXorInput(0,1)" id="in-btn-01" class="xor-in-btn px-3 py-1.5 rounded-lg font-mono text-xs font-bold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-100">(0, 1) → 1</button>
+              <button onclick="selectXorInput(1,0)" id="in-btn-10" class="xor-in-btn px-3 py-1.5 rounded-lg font-mono text-xs font-bold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-100">(1, 0) → 1</button>
+              <button onclick="selectXorInput(1,1)" id="in-btn-11" class="xor-in-btn px-3 py-1.5 rounded-lg font-mono text-xs font-bold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-100">(1, 1) → 0</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="advanceStep()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+                ▶ Próximo Passo (<span id="step-indicator">1/3</span>)
+              </button>
+              <button onclick="setStep(3)" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold transition cursor-pointer">
+                Ver Completo
+              </button>
+            </div>
+          </div>
+
+          <!-- Grid: SVG Network + Live Calculation Breakdown + 2-line Plane -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <!-- SVG MLP Diagram -->
+            <div class="lg:col-span-8 bg-slate-50/70 border border-slate-200 rounded-xl p-3 flex flex-col justify-between">
+              <svg id="mlp-svg" viewBox="0 0 680 340" class="w-full h-auto select-none">
+                <defs>
+                  <marker id="arr-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+                  </marker>
+                  <marker id="arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f46e5"/>
+                  </marker>
+                  <marker id="arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+                  </marker>
+                  <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488"/>
+                  </marker>
+                </defs>
+
+                <!-- Column Titles -->
+                <text x="85" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">Camada de Entrada</text>
+                <text x="335" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#312e81">Camada Oculta (2 Neurônios)</text>
+                <text x="580" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e">Camada de Saída</text>
+
+                <!-- Edges Input -> Hidden -->
+                <line id="e-x1-h1" class="svg-edge" x1="115" y1="90" x2="298" y2="100" stroke="#4f46e5" stroke-width="2.5" marker-end="url(#arr-indigo)"/>
+                <line id="e-x1-h2" class="svg-edge" x1="112" y1="104" x2="298" y2="215" stroke="#ea580c" stroke-width="2.5" marker-end="url(#arr-orange)"/>
+                <line id="e-x2-h1" class="svg-edge" x1="112" y1="186" x2="298" y2="115" stroke="#4f46e5" stroke-width="2.5" marker-end="url(#arr-indigo)"/>
+                <line id="e-x2-h2" class="svg-edge" x1="115" y1="202" x2="298" y2="228" stroke="#ea580c" stroke-width="2.5" marker-end="url(#arr-orange)"/>
+                <line id="e-b1-h1" class="svg-edge" x1="108" y1="286" x2="305" y2="132" stroke="#4f46e5" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arr-indigo)"/>
+                <line id="e-b1-h2" class="svg-edge" x1="110" y1="296" x2="298" y2="245" stroke="#ea580c" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arr-orange)"/>
+
+                <!-- Edges Hidden -> Output -->
+                <line id="e-h1-y" class="svg-edge" x1="368" y1="112" x2="542" y2="158" stroke="#0d9488" stroke-width="2.5" marker-end="url(#arr-teal)"/>
+                <line id="e-h2-y" class="svg-edge" x1="368" y1="224" x2="542" y2="178" stroke="#0d9488" stroke-width="2.5" marker-end="url(#arr-teal)"/>
+                <line id="e-b2-y" class="svg-edge" x1="358" y1="296" x2="548" y2="195" stroke="#0d9488" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arr-teal)"/>
+
+                <!-- Weight labels -->
+                <g font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" text-anchor="middle">
+                  <rect x="190" y="75" width="34" height="18" rx="5" fill="#ffffff" stroke="#4f46e5" stroke-width="1.2"/>
+                  <text x="207" y="88" fill="#4f46e5">+1</text>
+
+                  <rect x="150" y="130" width="34" height="18" rx="5" fill="#ffffff" stroke="#ea580c" stroke-width="1.2"/>
+                  <text x="167" y="143" fill="#ea580c">−1</text>
+
+                  <rect x="230" y="130" width="34" height="18" rx="5" fill="#ffffff" stroke="#4f46e5" stroke-width="1.2"/>
+                  <text x="247" y="143" fill="#4f46e5">+1</text>
+
+                  <rect x="190" y="212" width="34" height="18" rx="5" fill="#ffffff" stroke="#ea580c" stroke-width="1.2"/>
+                  <text x="207" y="225" fill="#ea580c">−1</text>
+
+                  <rect x="162" y="242" width="42" height="18" rx="5" fill="#ffffff" stroke="#4f46e5" stroke-width="1.2"/>
+                  <text x="183" y="255" fill="#4f46e5">−0,5</text>
+
+                  <rect x="208" y="276" width="42" height="18" rx="5" fill="#ffffff" stroke="#ea580c" stroke-width="1.2"/>
+                  <text x="229" y="289" fill="#ea580c">+1,5</text>
+
+                  <rect x="440" y="116" width="34" height="18" rx="5" fill="#ffffff" stroke="#0d9488" stroke-width="1.2"/>
+                  <text x="457" y="129" fill="#0d9488">+1</text>
+
+                  <rect x="440" y="198" width="34" height="18" rx="5" fill="#ffffff" stroke="#0d9488" stroke-width="1.2"/>
+                  <text x="457" y="211" fill="#0d9488">+1</text>
+
+                  <rect x="462" y="254" width="44" height="18" rx="5" fill="#ffffff" stroke="#0d9488" stroke-width="1.2"/>
+                  <text x="484" y="267" fill="#0d9488">−1,5</text>
+                </g>
+
+                <!-- Input Nodes -->
+                <g id="node-x1">
+                  <circle class="svg-node" cx="85" cy="90" r="28" fill="#eef2ff" stroke="#4f46e5" stroke-width="2.5"/>
+                  <text x="85" y="85" text-anchor="middle" font-size="11" font-weight="700" fill="#4338ca">x₁</text>
+                  <text id="svg-val-x1" x="85" y="103" text-anchor="middle" font-family="JetBrains Mono" font-size="15" font-weight="800" fill="#0f172a">0</text>
+                </g>
+                <g id="node-x2">
+                  <circle class="svg-node" cx="85" cy="198" r="28" fill="#eef2ff" stroke="#4f46e5" stroke-width="2.5"/>
+                  <text x="85" y="193" text-anchor="middle" font-size="11" font-weight="700" fill="#4338ca">x₂</text>
+                  <text id="svg-val-x2" x="85" y="211" text-anchor="middle" font-family="JetBrains Mono" font-size="15" font-weight="800" fill="#0f172a">0</text>
+                </g>
+                <g>
+                  <circle cx="85" cy="296" r="22" fill="#fffbeb" stroke="#d97706" stroke-width="2" stroke-dasharray="4,3"/>
+                  <text x="85" y="293" text-anchor="middle" font-size="10" font-weight="700" fill="#b45309">Bias</text>
+                  <text x="85" y="307" text-anchor="middle" font-family="JetBrains Mono" font-size="12" font-weight="800" fill="#b45309">1</text>
+                </g>
+
+                <!-- Hidden Nodes -->
+                <g id="node-h1">
+                  <circle class="svg-node" cx="335" cy="108" r="32" fill="#ffffff" stroke="#4f46e5" stroke-width="2.5"/>
+                  <text x="335" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#4338ca">h₁ (OR)</text>
+                  <text id="svg-val-h1" x="335" y="114" text-anchor="middle" font-family="JetBrains Mono" font-size="15" font-weight="800" fill="#0f172a">0</text>
+                  <text id="svg-v-h1" x="335" y="129" text-anchor="middle" font-family="JetBrains Mono" font-size="9.5" fill="#64748b">v = −0,5</text>
+                </g>
+                <g id="node-h2">
+                  <circle class="svg-node" cx="335" cy="228" r="32" fill="#ffffff" stroke="#ea580c" stroke-width="2.5"/>
+                  <text x="335" y="216" text-anchor="middle" font-size="11" font-weight="700" fill="#c2410c">h₂ (NAND)</text>
+                  <text id="svg-val-h2" x="335" y="234" text-anchor="middle" font-family="JetBrains Mono" font-size="15" font-weight="800" fill="#0f172a">1</text>
+                  <text id="svg-v-h2" x="335" y="249" text-anchor="middle" font-family="JetBrains Mono" font-size="9.5" fill="#64748b">v = +1,5</text>
+                </g>
+                <g>
+                  <circle cx="335" cy="306" r="22" fill="#fffbeb" stroke="#d97706" stroke-width="2" stroke-dasharray="4,3"/>
+                  <text x="335" y="303" text-anchor="middle" font-size="10" font-weight="700" fill="#b45309">Bias</text>
+                  <text x="335" y="317" text-anchor="middle" font-family="JetBrains Mono" font-size="12" font-weight="800" fill="#b45309">1</text>
+                </g>
+
+                <!-- Output Node -->
+                <g id="node-y">
+                  <circle class="svg-node" cx="580" cy="168" r="35" fill="#ecfdf5" stroke="#0d9488" stroke-width="3"/>
+                  <text x="580" y="154" text-anchor="middle" font-size="11" font-weight="700" fill="#0f766e">y (AND)</text>
+                  <text id="svg-val-y" x="580" y="176" text-anchor="middle" font-family="JetBrains Mono" font-size="18" font-weight="800" fill="#0f172a">0</text>
+                  <text id="svg-v-y" x="580" y="192" text-anchor="middle" font-family="JetBrains Mono" font-size="9.5" fill="#475569">v = −0,5</text>
+                </g>
+              </svg>
+
+              <!-- Live Step Explanation Strip -->
+              <div id="live-step-box" class="mt-2 bg-white border border-indigo-200 rounded-xl p-3 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                <!-- Filled dynamically -->
+              </div>
+            </div>
+
+            <!-- Right Panel: Cartesian 2-Lines Geometry -->
+            <div class="lg:col-span-4 bg-slate-50/70 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Visão Geométrica (2 Retas)</p>
+                <p class="text-xs text-slate-600 mt-0.5">A faixa verde mostra a região onde <span class="font-mono font-bold text-emerald-700">h₁ = 1</span> e <span class="font-mono font-bold text-orange-700">h₂ = 1</span> (XOR = 1).</p>
+              </div>
+              <svg id="geo-svg" viewBox="0 0 240 220" class="w-full max-w-[260px] mx-auto my-2">
+                <!-- Plot area: x in [-0.3, 1.4] -> [35, 215], y in [-0.3, 1.4] -> [185, 20] -->
+                <rect x="35" y="20" width="180" height="165" fill="#fef2f2" stroke="#cbd5e1" stroke-width="1"/>
+                <!-- Green band: 0.5 <= x + y <= 1.5 -->
+                <polygon points="35,107 120,185 215,185 215,151 72,20 35,20" fill="#dcfce7"/>
+                <!-- Axes -->
+                <line x1="35" y1="156" x2="215" y2="156" stroke="#64748b" stroke-width="1.5"/>
+                <line x1="67" y1="20" x2="67" y2="185" stroke="#64748b" stroke-width="1.5"/>
+                <text x="208" y="172" font-size="11" font-weight="700" fill="#334155">x₁</text>
+                <text x="53" y="30" font-size="11" font-weight="700" fill="#334155">x₂</text>
+                <!-- Line 1 (OR): x+y = 0.5 -->
+                <line x1="35" y1="107" x2="120" y2="185" stroke="#4f46e5" stroke-width="2.5"/>
+                <text x="45" y="102" font-size="9.5" font-weight="700" fill="#4f46e5">h₁ (OR)</text>
+                <!-- Line 2 (NAND): x+y = 1.5 -->
+                <line x1="72" y1="20" x2="215" y2="151" stroke="#ea580c" stroke-width="2.5"/>
+                <text x="160" y="92" font-size="9.5" font-weight="700" fill="#ea580c">h₂ (NAND)</text>
+
+                <!-- 4 XOR points: x_px = 67 + x*106, y_px = 156 - y*97 -->
+                <!-- (0,0) -> (67, 156) -->
+                <circle cx="67" cy="156" r="7" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
+                <text x="50" y="174" font-family="JetBrains Mono" font-size="10" font-weight="700" fill="#334155">(0,0)</text>
+                <!-- (1,0) -> (173, 156) -->
+                <circle cx="173" cy="156" r="7" fill="#0d9488" stroke="#0f172a" stroke-width="2"/>
+                <text x="163" y="174" font-family="JetBrains Mono" font-size="10" font-weight="700" fill="#334155">(1,0)</text>
+                <!-- (0,1) -> (67, 59) -->
+                <circle cx="67" cy="59" r="7" fill="#0d9488" stroke="#0f172a" stroke-width="2"/>
+                <text x="41" y="51" font-family="JetBrains Mono" font-size="10" font-weight="700" fill="#334155">(0,1)</text>
+                <!-- (1,1) -> (173, 59) -->
+                <circle cx="173" cy="59" r="7" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
+                <text x="170" y="48" font-family="JetBrains Mono" font-size="10" font-weight="700" fill="#334155">(1,1)</text>
+
+                <!-- Active highlight ring -->
+                <circle id="geo-active-ring" cx="67" cy="156" r="12" fill="none" stroke="#4f46e5" stroke-width="2.5" stroke-dasharray="3,2"/>
+              </svg>
+              <div class="bg-white border border-slate-200 rounded-lg p-2.5 text-center font-mono text-xs">
+                Entrada atual: <span id="geo-label-in" class="font-bold text-indigo-700">(0, 0)</span> →
+                Oculta: <span id="geo-label-h" class="font-bold text-slate-800">(0, 1)</span> →
+                Saída: <span id="geo-label-y" class="font-bold text-rose-700">0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 1B: ETAPA 1 — MÃO NA MASSA FORWARD PASS XOR -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Atividade Prática • Etapa 1 (Propagação Direta / Forward Pass)</p>
+            <h2 class="text-lg font-extrabold">Calculando Passo a Passo a Saída da MLP no XOR</h2>
+          </div>
+          <span class="font-mono text-xs bg-slate-800 text-slate-200 border border-slate-700 px-3 py-1 rounded-full self-start sm:self-center">
+            φ(v) = Degrau (1 se v ≥ 0; senão 0)
+          </span>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <!-- Parameter Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5">
+              <p class="text-[11px] font-bold uppercase text-indigo-700">Neurônio Oculto h₁ (OR)</p>
+              <p class="font-mono text-sm font-bold text-slate-900 mt-1">v_h1 = 1·x₁ + 1·x₂ − 0,5</p>
+              <p class="text-xs text-slate-600 mt-0.5">Pesos: <span class="font-mono">w=1, 1</span> | Bias: <span class="font-mono">b=−0,5</span></p>
+            </div>
+            <div class="bg-orange-50/70 border border-orange-200 rounded-xl p-3.5">
+              <p class="text-[11px] font-bold uppercase text-orange-700">Neurônio Oculto h₂ (NAND)</p>
+              <p class="font-mono text-sm font-bold text-slate-900 mt-1">v_h2 = −1·x₁ − 1·x₂ + 1,5</p>
+              <p class="text-xs text-slate-600 mt-0.5">Pesos: <span class="font-mono">w=−1, −1</span> | Bias: <span class="font-mono">b=+1,5</span></p>
+            </div>
+            <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
+              <p class="text-[11px] font-bold uppercase text-emerald-700">Neurônio de Saída y (AND)</p>
+              <p class="font-mono text-sm font-bold text-slate-900 mt-1">v_y = 1·h₁ + 1·h₂ − 1,5</p>
+              <p class="text-xs text-slate-600 mt-0.5">Pesos: <span class="font-mono">w=1, 1</span> | Bias: <span class="font-mono">b=−1,5</span></p>
+            </div>
+          </div>
+
+          <!-- Interactive Table -->
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full min-w-[760px] text-sm">
+              <thead class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider font-bold">
+                <tr>
+                  <th class="py-3 px-3 text-center">Caso</th>
+                  <th class="py-3 px-3 text-center">Entrada (x₁, x₂)</th>
+                  <th class="py-3 px-3 text-center text-indigo-800">v_h1</th>
+                  <th class="py-3 px-3 text-center text-indigo-800">h₁ = φ(v_h1)</th>
+                  <th class="py-3 px-3 text-center text-orange-800">v_h2</th>
+                  <th class="py-3 px-3 text-center text-orange-800">h₂ = φ(v_h2)</th>
+                  <th class="py-3 px-3 text-center text-emerald-800">v_y = h₁+h₂−1,5</th>
+                  <th class="py-3 px-3 text-center text-emerald-800">Saída y (XOR)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 font-mono">
+                <!-- Example row -->
+                <tr class="bg-amber-50/60">
+                  <td class="py-3 px-3 text-center">
+                    <span class="font-sans text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900">Exemplo</span>
+                  </td>
+                  <td class="py-3 px-3 text-center font-bold text-slate-900">(0, 0)</td>
+                  <td class="py-3 px-3 text-center"><span class="px-2 py-1 rounded bg-amber-100 border border-amber-300 text-amber-950 font-bold">−0,5</span></td>
+                  <td class="py-3 px-3 text-center"><span class="px-2 py-1 rounded bg-amber-100 border border-amber-300 text-amber-950 font-bold">0</span></td>
+                  <td class="py-3 px-3 text-center"><span class="px-2 py-1 rounded bg-amber-100 border border-amber-300 text-amber-950 font-bold">+1,5</span></td>
+                  <td class="py-3 px-3 text-center"><span class="px-2 py-1 rounded bg-amber-100 border border-amber-300 text-amber-950 font-bold">1</span></td>
+                  <td class="py-3 px-3 text-center"><span class="px-2 py-1 rounded bg-amber-100 border border-amber-300 text-amber-950 font-bold">−0,5</span></td>
+                  <td class="py-3 px-3 text-center"><span class="px-2.5 py-1 rounded bg-amber-200 border border-amber-400 text-amber-950 font-extrabold">0</span></td>
+                </tr>
+
+                <!-- Case 1: (0, 1) -->
+                <tr class="hover:bg-slate-50/80 transition">
+                  <td class="py-3 px-3 text-center font-sans font-bold text-slate-700">Caso 1</td>
+                  <td class="py-3 px-3 text-center font-bold text-indigo-700">(0, 1)</td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="0.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="1" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="0.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="1" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="0.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="1" placeholder="?" /></td>
+                </tr>
+
+                <!-- Case 2: (1, 0) -->
+                <tr class="hover:bg-slate-50/80 transition">
+                  <td class="py-3 px-3 text-center font-sans font-bold text-slate-700">Caso 2</td>
+                  <td class="py-3 px-3 text-center font-bold text-indigo-700">(1, 0)</td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="0.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="1" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="0.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="1" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="0.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="1" placeholder="?" /></td>
+                </tr>
+
+                <!-- Case 3: (1, 1) -->
+                <tr class="hover:bg-slate-50/80 transition">
+                  <td class="py-3 px-3 text-center font-sans font-bold text-slate-700">Caso 3</td>
+                  <td class="py-3 px-3 text-center font-bold text-indigo-700">(1, 1)</td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="1.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="1" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="-0.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="0" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="-0.5" placeholder="?" /></td>
+                  <td class="py-3 px-3 text-center"><input type="text" class="math-input w-14 py-1.5 text-sm" data-tab="mlp" data-group="fwd" data-answer="0" placeholder="?" /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Conditional Pedagogical Note for Etapa 1 -->
+          <div id="note-fwd" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl p-4 flex items-start gap-3">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">💡</div>
+            <div class="text-sm text-indigo-950 leading-relaxed">
+              <p class="font-bold">Excelente! Veja o “segredo” da Camada Oculta:</p>
+              <p>Observe a coluna <span class="font-mono font-bold">(h₁, h₂)</span> que você acabou de calcular: tanto <span class="font-mono">(0,1)</span> quanto <span class="font-mono">(1,0)</span> foram transformados no mesmo ponto oculto <span class="font-mono font-bold">(1, 1)</span>! Assim, a camada oculta “dobrou” o espaço e deixou o problema <strong>linearmente separável</strong> para o neurônio de saída <span class="font-mono font-bold">y</span>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 1C: ETAPA 2 — SIMULAÇÃO BÁSICA DE APRENDIZAGEM DA MLP NO XOR -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Atividade Prática • Etapa 2 (Como a MLP Aprende)</p>
+            <h2 class="text-lg font-extrabold">Ajuste de Pesos por Erro + Treinamento Real (Backpropagation) no XOR</h2>
+          </div>
+          <span class="font-mono text-xs bg-slate-800 text-slate-200 border border-slate-700 px-3 py-1 rounded-full self-start sm:self-center">
+            e = y_real − y  |  w_novo = w + η·e·h
+          </span>
+        </div>
+
+        <div class="p-5 space-y-6">
+          <!-- 2A: Guided 1-step learning calculation -->
+          <div class="border-l-4 border-indigo-600 bg-slate-50 rounded-r-xl p-4 text-sm text-slate-700 leading-relaxed">
+            <p class="font-bold text-slate-900 mb-1">Parte 2A — Passo a Passo do Ajuste na Camada de Saída (η = 0,5):</p>
+            <p>
+              Suponha que a rede ainda esteja aprendendo: para a entrada <strong class="font-mono text-indigo-700">(x₁=1, x₂=1)</strong> (onde a saída desejada do XOR é <strong class="font-mono text-rose-700">y_real = 0</strong>),
+              a camada oculta já produziu <strong class="font-mono">h₁ = 1</strong> e <strong class="font-mono">h₂ = 0</strong>, mas o neurônio de saída ainda está com o bias desajustado:
+              <strong class="font-mono">w_o1 = 1</strong>, <strong class="font-mono">w_o2 = 1</strong> e <strong class="font-mono">b_o = −0,5</strong>.
+              Calcule o erro e aplique a atualização dos pesos da camada de saída:
+            </p>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full min-w-[680px] text-sm">
+              <thead class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider font-bold">
+                <tr>
+                  <th class="py-3 px-4 text-left w-52">Etapa</th>
+                  <th class="py-3 px-4 text-left w-64">Fórmula</th>
+                  <th class="py-3 px-4 text-left">Seu Cálculo e Resultado</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                <tr>
+                  <td class="py-3 px-4 font-bold text-slate-800">1. Soma v_y e saída y</td>
+                  <td class="py-3 px-4 font-mono text-xs text-slate-600">v_y = h₁·w_o1 + h₂·w_o2 + b_o</td>
+                  <td class="py-3 px-4 font-mono text-sm flex flex-wrap items-center gap-2">
+                    <span>v_y =</span>
+                    <input type="text" class="math-input w-20 py-1 text-sm" data-tab="mlp" data-group="learn" data-answer="0.5" placeholder="?" />
+                    <span class="ml-2">⇒ y = φ(v_y) =</span>
+                    <input type="text" class="math-input w-14 py-1 text-sm" data-tab="mlp" data-group="learn" data-answer="1" placeholder="?" />
+                  </td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-bold text-slate-800">2. Erro na saída (e)</td>
+                  <td class="py-3 px-4 font-mono text-xs text-slate-600">e = y_real − y</td>
+                  <td class="py-3 px-4 font-mono text-sm flex flex-wrap items-center gap-2">
+                    <span>e = 0 − 1 =</span>
+                    <input type="text" class="math-input w-20 py-1 text-sm" data-tab="mlp" data-group="learn" data-answer="-1" placeholder="?" />
+                  </td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-bold text-slate-800">3. Novo peso w_o1</td>
+                  <td class="py-3 px-4 font-mono text-xs text-slate-600">w_o1 + η · e · h₁</td>
+                  <td class="py-3 px-4 font-mono text-sm flex flex-wrap items-center gap-2">
+                    <span>1 + 0,5 · (−1) · 1 =</span>
+                    <input type="text" class="math-input w-20 py-1 text-sm" data-tab="mlp" data-group="learn" data-answer="0.5" placeholder="?" />
+                  </td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-bold text-slate-800">4. Novo peso w_o2</td>
+                  <td class="py-3 px-4 font-mono text-xs text-slate-600">w_o2 + η · e · h₂</td>
+                  <td class="py-3 px-4 font-mono text-sm flex flex-wrap items-center gap-2">
+                    <span>1 + 0,5 · (−1) · 0 =</span>
+                    <input type="text" class="math-input w-20 py-1 text-sm" data-tab="mlp" data-group="learn" data-answer="1" placeholder="?" />
+                  </td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-bold text-slate-800">5. Novo bias b_o</td>
+                  <td class="py-3 px-4 font-mono text-xs text-slate-600">b_o + η · e · 1</td>
+                  <td class="py-3 px-4 font-mono text-sm flex flex-wrap items-center gap-2">
+                    <span>−0,5 + 0,5 · (−1) · 1 =</span>
+                    <input type="text" class="math-input w-20 py-1 text-sm" data-tab="mlp" data-group="learn" data-answer="-1" placeholder="?" />
+                  </td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-bold text-slate-800">6. Teste após ajuste</td>
+                  <td class="py-3 px-4 font-mono text-xs text-slate-600">Recalcule para (h₁=1, h₂=0)</td>
+                  <td class="py-3 px-4 font-mono text-sm flex flex-wrap items-center gap-2">
+                    <span>v_y = 1·(0,5) + 0·(1) − 1 =</span>
+                    <input type="text" class="math-input w-20 py-1 text-sm" data-tab="mlp" data-group="learn" data-answer="-0.5" placeholder="?" />
+                    <span class="ml-2">⇒ y =</span>
+                    <input type="text" class="math-input w-14 py-1 text-sm" data-tab="mlp" data-group="learn" data-answer="0" placeholder="?" />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div id="note-learn" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-start gap-3">
+            <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">✅</div>
+            <div class="text-sm text-emerald-950 leading-relaxed">
+              <p class="font-bold">Perfeito! O neurônio corrigiu a saída de 1 para 0!</p>
+              <p>Na prática, quando a rede também precisa descobrir os pesos da <strong>camada oculta</strong> (não apenas os da saída), usamos o algoritmo <strong>Backpropagation</strong> (retropropagação) com funções de ativação suaves (como Sigmóide ou ReLU) para propagar o erro de trás para frente por todas as camadas. Veja isso acontecendo ao vivo abaixo!</p>
+            </div>
+          </div>
+
+          <!-- 2B: Live Real Backpropagation XOR Trainer -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Parte 2B • Demonstração ao Vivo (Backpropagation + Sigmóide)</p>
+                <h3 class="text-base font-extrabold text-slate-900">Treinando uma MLP 2→2→1 do Zero no XOR</h3>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="trainMlpSteps(100)" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+                  ▶ +100 Épocas
+                </button>
+                <button onclick="trainMlpUntilConverge()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+                  ⏩ Treinar até Convergir
+                </button>
+                <button onclick="resetLiveMlp()" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold transition cursor-pointer">
+                  ↺ Novos Pesos Aleatórios
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+              <!-- Decision Boundary Canvas -->
+              <div class="md:col-span-5 flex flex-col items-center">
+                <canvas id="xor-canvas" width="240" height="240" class="rounded-xl border border-slate-300 shadow-inner bg-white"></canvas>
+                <p class="text-[11px] text-slate-500 mt-1.5 text-center">Fronteira de decisão não linear aprendida em tempo real (Verde ≈ 1, Vermelho ≈ 0)</p>
+              </div>
+
+              <!-- Live Metrics + Predictions -->
+              <div class="md:col-span-7 space-y-3">
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="bg-white border border-slate-200 rounded-xl p-3">
+                    <p class="text-[11px] font-bold uppercase text-slate-500">Épocas Treinadas</p>
+                    <p id="live-epochs" class="font-mono text-xl font-extrabold text-slate-900">0</p>
+                  </div>
+                  <div class="bg-white border border-slate-200 rounded-xl p-3">
+                    <p class="text-[11px] font-bold uppercase text-slate-500">Erro Médio (MSE)</p>
+                    <p id="live-mse" class="font-mono text-xl font-extrabold text-indigo-700">0,2500</p>
+                  </div>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                  <table class="w-full text-xs font-mono">
+                    <thead class="bg-slate-100 text-slate-600 font-sans uppercase text-[10px]">
+                      <tr>
+                        <th class="py-2 px-3 text-center">Entrada (x₁, x₂)</th>
+                        <th class="py-2 px-3 text-center">Desejado (XOR)</th>
+                        <th class="py-2 px-3 text-center">Saída Sigmóide</th>
+                        <th class="py-2 px-3 text-center">Classificação</th>
+                      </tr>
+                    </thead>
+                    <tbody id="live-xor-tbody" class="divide-y divide-slate-100">
+                      <!-- Dynamic rows -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- ABA 2: LABORATÓRIO DE FUNÇÕES DE ATIVAÇÃO                            -->
+    <!-- =================================================================== -->
+    <div id="panel-act" class="hidden space-y-8">
+
+      <!-- SECTION 2A: INTERACTIVE EXPLORER (STEP, SIGMOID, TANH, RELU) -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Laboratório Interativo • Funções Individuais</p>
+            <h2 class="text-lg font-extrabold">Explore Degrau, Sigmóide, Tangente Hiperbólica (Tanh) e ReLU</h2>
+          </div>
+          <span class="font-mono text-xs bg-slate-800 text-slate-200 border border-slate-700 px-3 py-1 rounded-full self-start sm:self-center">
+            Entrada v ∈ [−6, +6] → Saída φ(v)
+          </span>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <!-- Function selector pills + Slider -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold uppercase tracking-wide text-slate-500 mr-1">Função em Destaque:</span>
+              <button onclick="selectActFunc('step')" id="fn-btn-step" class="fn-pill px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-slate-800 text-white border-slate-800">Degrau (Limiar)</button>
+              <button onclick="selectActFunc('sigmoid')" id="fn-btn-sigmoid" class="fn-pill px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-100">Sigmóide</button>
+              <button onclick="selectActFunc('tanh')" id="fn-btn-tanh" class="fn-pill px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-100">Tangente Hiperbólica (Tanh)</button>
+              <button onclick="selectActFunc('relu')" id="fn-btn-relu" class="fn-pill px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-100">ReLU</button>
+            </div>
+
+            <div class="flex flex-col md:flex-row md:items-center gap-4">
+              <div class="flex-1 flex items-center gap-3">
+                <label for="v-slider" class="font-mono text-sm font-bold text-slate-800 shrink-0">v =</label>
+                <input id="v-slider" type="range" min="-6" max="6" step="0.1" value="0" oninput="setVValue(this.value)" class="flex-1 cursor-pointer" />
+                <input id="v-number" type="number" min="-6" max="6" step="0.1" value="0" oninput="setVValue(this.value)" class="font-mono w-20 text-center py-1 px-2 border-2 border-indigo-300 rounded-lg font-bold text-indigo-800 bg-white text-sm" />
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-semibold text-slate-500 mr-1">Atalhos:</span>
+                <button onclick="setVValue(-3)" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-indigo-50 font-mono text-xs font-semibold cursor-pointer">−3</button>
+                <button onclick="setVValue(-2)" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-indigo-50 font-mono text-xs font-semibold cursor-pointer">−2</button>
+                <button onclick="setVValue(-1)" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-indigo-50 font-mono text-xs font-semibold cursor-pointer">−1</button>
+                <button onclick="setVValue(0)" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-indigo-50 font-mono text-xs font-semibold cursor-pointer">0</button>
+                <button onclick="setVValue(1)" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-indigo-50 font-mono text-xs font-semibold cursor-pointer">+1</button>
+                <button onclick="setVValue(2)" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-indigo-50 font-mono text-xs font-semibold cursor-pointer">+2</button>
+                <button onclick="setVValue(3)" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-indigo-50 font-mono text-xs font-semibold cursor-pointer">+3</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Plot + Comparison Cards -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <!-- Dynamic SVG Graph -->
+            <div class="lg:col-span-7 bg-slate-50/70 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between mb-2">
+                <h3 id="act-graph-title" class="text-sm font-extrabold text-slate-900">Função Degrau (Limiar)</h3>
+                <span id="act-graph-formula" class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200">φ(v) = 1 se v ≥ 0; senão 0</span>
+              </div>
+              <svg id="act-svg" viewBox="0 0 500 280" class="w-full h-auto bg-white rounded-lg border border-slate-200"></svg>
+              <p id="act-graph-desc" class="text-xs text-slate-600 mt-2.5 leading-relaxed"></p>
+            </div>
+
+            <!-- Live Side-by-Side Comparison for current v -->
+            <div class="lg:col-span-5 flex flex-col justify-between gap-3">
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Saída Simultânea para <span id="cmp-v-label" class="font-mono text-indigo-700">v = 0,0</span></p>
+              <div class="grid grid-cols-2 gap-3 flex-1">
+                <div onclick="selectActFunc('step')" class="cursor-pointer bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl p-3.5 transition flex flex-col justify-between">
+                  <span class="text-[11px] font-bold uppercase text-slate-600">Degrau (Limiar)</span>
+                  <span id="cmp-step" class="font-mono text-2xl font-extrabold text-slate-800 my-1">1</span>
+                  <span class="text-[11px] text-slate-500">Saída: {0, 1}</span>
+                </div>
+                <div onclick="selectActFunc('sigmoid')" class="cursor-pointer bg-indigo-50/70 hover:bg-indigo-100/70 border border-indigo-200 rounded-xl p-3.5 transition flex flex-col justify-between">
+                  <span class="text-[11px] font-bold uppercase text-indigo-700">Sigmóide σ(v)</span>
+                  <span id="cmp-sigmoid" class="font-mono text-2xl font-extrabold text-indigo-900 my-1">0,50</span>
+                  <span class="text-[11px] text-indigo-700/80">Saída: (0, 1)</span>
+                </div>
+                <div onclick="selectActFunc('tanh')" class="cursor-pointer bg-teal-50/70 hover:bg-teal-100/70 border border-teal-200 rounded-xl p-3.5 transition flex flex-col justify-between">
+                  <span class="text-[11px] font-bold uppercase text-teal-700">Tanh(v)</span>
+                  <span id="cmp-tanh" class="font-mono text-2xl font-extrabold text-teal-900 my-1">0,00</span>
+                  <span class="text-[11px] text-teal-700/80">Saída: (−1, +1)</span>
+                </div>
+                <div onclick="selectActFunc('relu')" class="cursor-pointer bg-orange-50/70 hover:bg-orange-100/70 border border-orange-200 rounded-xl p-3.5 transition flex flex-col justify-between">
+                  <span class="text-[11px] font-bold uppercase text-orange-700">ReLU(v)</span>
+                  <span id="cmp-relu" class="font-mono text-2xl font-extrabold text-orange-900 my-1">0,00</span>
+                  <span class="text-[11px] text-orange-700/80">Saída: [0, +∞)</span>
+                </div>
+              </div>
+              <div id="act-tip-box" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-950 leading-relaxed">
+                <!-- Dynamic pedagogical tip -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2B: SOFTMAX MULTICLASS SIMULATOR -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-purple-300">Camada de Saída Multiclasse • Probabilidades</p>
+            <h2 class="text-lg font-extrabold">Simulador Interativo da Função Softmax</h2>
+          </div>
+          <span class="font-mono text-xs bg-slate-800 text-slate-200 border border-slate-700 px-3 py-1 rounded-full self-start sm:self-center">
+            Softmax(zᵢ) = eᶻⁱ / Σ eᶻʲ
+          </span>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm text-slate-600">Altere a pontuação bruta (<code class="font-mono bg-slate-100 px-1 rounded">z</code>) de cada neurônio de saída e observe como a probabilidade de uma classe depende de <strong>todos os neurônios ao mesmo tempo</strong>:</p>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="setSoftmaxPreset(2.0, 1.0, 0.1)" class="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-xs font-semibold cursor-pointer">Exemplo Roteiro (2,0 / 1,0 / 0,1)</button>
+              <button onclick="setSoftmaxPreset(1.0, 1.0, 1.0)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">Empate (1 / 1 / 1)</button>
+              <button onclick="setSoftmaxPreset(4.0, 0.5, -1.0)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">Alta Confiança</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+            <!-- Sliders -->
+            <div class="md:col-span-5 space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span class="text-teal-700">Neurônio 1 — Gato (z₁)</span>
+                  <span id="sm-z1-val" class="font-mono text-slate-900">2,0</span>
+                </div>
+                <input id="sm-z1" type="range" min="-4" max="5" step="0.1" value="2.0" oninput="updateSoftmax()" class="w-full cursor-pointer"/>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span class="text-indigo-700">Neurônio 2 — Cachorro (z₂)</span>
+                  <span id="sm-z2-val" class="font-mono text-slate-900">1,0</span>
+                </div>
+                <input id="sm-z2" type="range" min="-4" max="5" step="0.1" value="1.0" oninput="updateSoftmax()" class="w-full cursor-pointer"/>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span class="text-orange-700">Neurônio 3 — Pássaro (z₃)</span>
+                  <span id="sm-z3-val" class="font-mono text-slate-900">0,1</span>
+                </div>
+                <input id="sm-z3" type="range" min="-4" max="5" step="0.1" value="0.1" oninput="updateSoftmax()" class="w-full cursor-pointer"/>
+              </div>
+            </div>
+
+            <!-- Live Probabilities -->
+            <div class="md:col-span-7 space-y-3 bg-purple-50/50 border border-purple-200 rounded-xl p-4">
+              <div class="space-y-2.5">
+                <div>
+                  <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="text-slate-800">Gato <span id="sm-e1" class="font-mono font-normal text-slate-500"></span></span>
+                    <span id="sm-p1" class="font-mono text-teal-800 font-extrabold">65,9%</span>
+                  </div>
+                  <div class="w-full h-4 bg-white border border-slate-200 rounded-full overflow-hidden">
+                    <div id="sm-bar1" class="h-full bg-teal-600 transition-all duration-200" style="width: 65.9%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="text-slate-800">Cachorro <span id="sm-e2" class="font-mono font-normal text-slate-500"></span></span>
+                    <span id="sm-p2" class="font-mono text-indigo-800 font-extrabold">24,2%</span>
+                  </div>
+                  <div class="w-full h-4 bg-white border border-slate-200 rounded-full overflow-hidden">
+                    <div id="sm-bar2" class="h-full bg-indigo-600 transition-all duration-200" style="width: 24.2%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="text-slate-800">Pássaro <span id="sm-e3" class="font-mono font-normal text-slate-500"></span></span>
+                    <span id="sm-p3" class="font-mono text-orange-800 font-extrabold">9,9%</span>
+                  </div>
+                  <div class="w-full h-4 bg-white border border-slate-200 rounded-full overflow-hidden">
+                    <div id="sm-bar3" class="h-full bg-orange-500 transition-all duration-200" style="width: 9.9%"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="pt-2 border-t border-purple-200 flex flex-wrap items-center justify-between text-xs">
+                <span class="font-mono text-slate-600">Soma das saídas: <strong class="text-purple-900">1,000 (100,0%)</strong></span>
+                <span class="font-bold text-purple-900">Classe vencedora: <span id="sm-winner" class="px-2 py-0.5 rounded-full bg-purple-600 text-white">Gato</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2C: HANDS-ON ACTIVATION FUNCTIONS TABLE -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Atividade Prática • Etapa 3 (Validação em Tempo Real)</p>
+            <h2 class="text-lg font-extrabold">Mão na Massa: Testando Valores nas Funções de Ativação</h2>
+          </div>
+          <span class="font-mono text-xs bg-slate-800 text-slate-200 border border-slate-700 px-3 py-1 rounded-full self-start sm:self-center">
+            Use 2 casas decimais em Sigmóide e Tanh
+          </span>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <p class="text-sm text-slate-700">
+            Use o <strong>Laboratório Interativo</strong> acima (com os atalhos <code class="font-mono bg-slate-100 px-1 rounded">−2</code>, <code class="font-mono bg-slate-100 px-1 rounded">0</code> e <code class="font-mono bg-slate-100 px-1 rounded">+2</code>) para preencher os valores de saída de cada função na tabela abaixo:
+          </p>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full min-w-[660px] text-sm">
+              <thead class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider font-bold">
+                <tr>
+                  <th class="py-3 px-4 text-center">Entrada v</th>
+                  <th class="py-3 px-4 text-center">Degrau φ(v)</th>
+                  <th class="py-3 px-4 text-center text-indigo-800">Sigmóide σ(v)</th>
+                  <th class="py-3 px-4 text-center text-teal-800">Tanh(v)</th>
+                  <th class="py-3 px-4 text-center text-orange-800">ReLU(v)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 font-mono">
+                <tr class="hover:bg-slate-50/80">
+                  <td class="py-3 px-4 text-center font-extrabold text-slate-900">v = −2</td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="0" placeholder="?" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-24 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="0.12" data-tol="0.02" placeholder="0,xx" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-24 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="-0.96" data-tol="0.02" placeholder="-0,xx" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="0" placeholder="?" /></td>
+                </tr>
+                <tr class="hover:bg-slate-50/80">
+                  <td class="py-3 px-4 text-center font-extrabold text-slate-900">v = 0</td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="1" placeholder="?" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-24 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="0.5" data-tol="0.02" placeholder="0,x" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-24 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="0" data-tol="0.02" placeholder="?" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="0" placeholder="?" /></td>
+                </tr>
+                <tr class="hover:bg-slate-50/80">
+                  <td class="py-3 px-4 text-center font-extrabold text-slate-900">v = +2</td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="1" placeholder="?" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-24 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="0.88" data-tol="0.02" placeholder="0,xx" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-24 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="0.96" data-tol="0.02" placeholder="0,xx" /></td>
+                  <td class="py-3 px-4 text-center"><input type="text" class="math-input w-20 py-1.5 text-sm" data-tab="act" data-group="act" data-answer="2" placeholder="?" /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Quick Softmax & ReLU Checks -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-purple-50/60 border border-purple-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="text-sm text-slate-800"><strong>Check Softmax:</strong> Independentemente dos valores de <span class="font-mono">z₁, z₂, z₃</span>, qual é sempre a <strong>soma total</strong> das probabilidades (entre 0 e 1)?</span>
+              <input type="text" class="math-input w-20 py-1.5 text-sm shrink-0" data-tab="act" data-group="act" data-answer="1" placeholder="?" />
+            </div>
+            <div class="bg-orange-50/60 border border-orange-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="text-sm text-slate-800"><strong>Check ReLU:</strong> Se um neurônio oculto receber <span class="font-mono">v = −5</span>, qual será a saída da função <span class="font-mono font-bold">ReLU(−5)</span>?</span>
+              <input type="text" class="math-input w-20 py-1.5 text-sm shrink-0" data-tab="act" data-group="act" data-answer="0" placeholder="?" />
+            </div>
+          </div>
+
+          <div id="note-act" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl p-4 flex items-start gap-3">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">🎯</div>
+            <div class="text-sm text-indigo-950 leading-relaxed">
+              <p class="font-bold">Tabela de Funções de Ativação completa!</p>
+              <p>Observe o contraste: em <span class="font-mono">v = 0</span>, a <strong>Sigmóide</strong> vale <span class="font-mono">0,5</span> (saída positiva entre 0 e 1), a <strong>Tanh</strong> vale <span class="font-mono">0</span> (centrada em zero, de −1 a +1) e a <strong>ReLU</strong> zera qualquer valor negativo enquanto preserva intactos os valores positivos (<span class="font-mono">ReLU(2) = 2</span>).</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-slate-200 bg-white py-4 mt-8">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 text-center text-xs text-slate-500">
+      Atividade Interativa • Aula 2 — Perceptron Multicamadas (MLP), Problema XOR e Funções de Ativação • Inteligência Artificial — Prof. Matheus Franco
+    </div>
+  </footer>
+
+  <!-- RESET CONFIRMATION MODAL -->
+  <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 6h18M8 6V4h8v2m1 0v14a2 2 0 01-2 2H9a2 2 0 01-2-2V6h10z" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Limpar todos os campos?</h3>
+          <p class="text-xs text-slate-600">Todas as respostas preenchidas nas Abas 1 e 2 serão apagadas.</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeResetModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Cancelar</button>
+        <button onclick="confirmReset()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">Sim, limpar tudo</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. TAB NAVIGATION
+    // =========================================================================
+    function switchTab(tab) {
+      const pMlp = document.getElementById('panel-mlp');
+      const pAct = document.getElementById('panel-act');
+      const bMlp = document.getElementById('tab-btn-mlp');
+      const bAct = document.getElementById('tab-btn-act');
+      const badgeMlp = document.getElementById('badge-mlp');
+      const badgeAct = document.getElementById('badge-act');
+
+      if (tab === 'mlp') {
+        pMlp.classList.remove('hidden');
+        pAct.classList.add('hidden');
+        bMlp.classList.add('active');
+        bAct.classList.remove('active');
+        badgeMlp.className = 'font-mono text-[11px] px-2 py-0.5 rounded-full bg-white/20';
+        badgeAct.className = 'font-mono text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+      } else {
+        pMlp.classList.add('hidden');
+        pAct.classList.remove('hidden');
+        bMlp.classList.remove('active');
+        bAct.classList.add('active');
+        badgeAct.className = 'font-mono text-[11px] px-2 py-0.5 rounded-full bg-white/20';
+        badgeMlp.className = 'font-mono text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+        drawActivationGraph();
+      }
+    }
+
+    // =========================================================================
+    // 2. NUMBER PARSING & REAL-TIME VALIDATION (Same UX as Aula 1)
+    // =========================================================================
+    function fmtPt(num, dec = 1) {
+      return Number(num).toFixed(dec).replace('.', ',').replace('-', '−');
+    }
+
+    function parseStudentNumber(raw) {
+      if (raw == null) return { state: 'empty', val: NaN };
+      let s = raw.trim().replace(/\s+/g, '').replace(/−/g, '-').replace(/,/g, '.');
+      if (s === '') return { state: 'empty', val: NaN };
+      if (s === '-' || s === '+' || s === '.' || s === '-.' || s === '+.' || s.endsWith('.')) {
+        return { state: 'partial', val: NaN };
+      }
+      const val = Number(s);
+      if (Number.isNaN(val)) return { state: 'invalid', val: NaN };
+      return { state: 'ok', val };
+    }
+
+    function validateInput(el, forceEmptyInvalid = false) {
+      const expected = Number(el.dataset.answer);
+      const tol = el.dataset.tol ? Number(el.dataset.tol) : 1e-6;
+      const parsed = parseStudentNumber(el.value);
+
+      el.classList.remove('input-correct', 'input-incorrect');
+      if (parsed.state === 'empty') {
+        if (forceEmptyInvalid) el.classList.add('input-incorrect');
+        return false;
+      }
+      if (parsed.state === 'partial' && !forceEmptyInvalid) {
+        return false;
+      }
+      if (parsed.state === 'ok' && Math.abs(parsed.val - expected) <= tol) {
+        el.classList.add('input-correct');
+        return true;
+      }
+      el.classList.add('input-incorrect');
+      return false;
+    }
+
+    function updateProgress() {
+      const inputs = Array.from(document.querySelectorAll('.math-input'));
+      let totalCorrect = 0;
+      let mlpTotal = 0, mlpCorrect = 0;
+      let actTotal = 0, actCorrect = 0;
+      const groupStatus = {};
+
+      inputs.forEach(el => {
+        const isCorrect = el.classList.contains('input-correct');
+        if (isCorrect) totalCorrect++;
+        if (el.dataset.tab === 'mlp') {
+          mlpTotal++;
+          if (isCorrect) mlpCorrect++;
+        } else {
+          actTotal++;
+          if (isCorrect) actCorrect++;
+        }
+        const g = el.dataset.group;
+        if (g) {
+          if (!groupStatus[g]) groupStatus[g] = { total: 0, correct: 0 };
+          groupStatus[g].total++;
+          if (isCorrect) groupStatus[g].correct++;
+        }
+      });
+
+      const pct = inputs.length ? Math.round((totalCorrect / inputs.length) * 100) : 0;
+      document.getElementById('progress-text').textContent = `${totalCorrect} / ${inputs.length} corretos`;
+      document.getElementById('progress-bar').style.width = `${pct}%`;
+      document.getElementById('badge-mlp').textContent = `${mlpCorrect}/${mlpTotal}`;
+      document.getElementById('badge-act').textContent = `${actCorrect}/${actTotal}`;
+
+      // Conditional pedagogical notes
+      const noteMap = { fwd: 'note-fwd', learn: 'note-learn', act: 'note-act' };
+      Object.entries(noteMap).forEach(([grp, id]) => {
+        const el = document.getElementById(id);
+        if (el && groupStatus[grp] && groupStatus[grp].correct === groupStatus[grp].total) {
+          el.classList.remove('hidden');
+        }
+      });
+
+      const congrats = document.getElementById('congrats-banner');
+      if (inputs.length > 0 && totalCorrect === inputs.length) {
+        congrats.classList.remove('hidden');
+      } else {
+        congrats.classList.add('hidden');
+      }
+    }
+
+    function verifyAllInputs() {
+      document.querySelectorAll('.math-input').forEach(el => validateInput(el, true));
+      updateProgress();
+    }
+
+    function openResetModal() { document.getElementById('reset-modal').classList.remove('hidden'); }
+    function closeResetModal() { document.getElementById('reset-modal').classList.add('hidden'); }
+    function confirmReset() {
+      document.querySelectorAll('.math-input').forEach(el => {
+        el.value = '';
+        el.classList.remove('input-correct', 'input-incorrect');
+      });
+      ['note-fwd', 'note-learn', 'note-act', 'congrats-banner'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      updateProgress();
+      closeResetModal();
+    }
+
+    // Attach listeners to all .math-input elements
+    document.querySelectorAll('.math-input').forEach(el => {
+      el.addEventListener('input', () => {
+        validateInput(el, false);
+        updateProgress();
+      });
+      el.addEventListener('blur', () => {
+        if (el.value.trim() !== '') {
+          validateInput(el, true);
+          updateProgress();
+        }
+      });
+    });
+
+    // =========================================================================
+    // 3. ABA 1 — INTERACTIVE MLP XOR STEP-BY-STEP VISUALIZER
+    // =========================================================================
+    let curX1 = 0, curX2 = 0, curStep = 3;
+
+    function selectXorInput(x1, x2) {
+      curX1 = x1;
+      curX2 = x2;
+      curStep = 1;
+      document.querySelectorAll('.xor-in-btn').forEach(btn => {
+        btn.className = 'xor-in-btn px-3 py-1.5 rounded-lg font-mono text-xs font-bold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
+      });
+      const activeBtn = document.getElementById(`in-btn-${x1}${x2}`);
+      activeBtn.className = 'xor-in-btn px-3 py-1.5 rounded-lg font-mono text-xs font-bold border transition cursor-pointer bg-indigo-600 text-white border-indigo-600';
+      renderMlpVisualizer();
+    }
+
+    function advanceStep() {
+      curStep = curStep >= 3 ? 1 : curStep + 1;
+      renderMlpVisualizer();
+    }
+
+    function setStep(s) {
+      curStep = s;
+      renderMlpVisualizer();
+    }
+
+    function renderMlpVisualizer() {
+      const vh1 = 1 * curX1 + 1 * curX2 - 0.5;
+      const h1 = vh1 >= 0 ? 1 : 0;
+      const vh2 = -1 * curX1 - 1 * curX2 + 1.5;
+      const h2 = vh2 >= 0 ? 1 : 0;
+      const vy = 1 * h1 + 1 * h2 - 1.5;
+      const y = vy >= 0 ? 1 : 0;
+
+      document.getElementById('step-indicator').textContent = `${curStep}/3`;
+      document.getElementById('svg-val-x1').textContent = curX1;
+      document.getElementById('svg-val-x2').textContent = curX2;
+
+      document.getElementById('svg-val-h1').textContent = curStep >= 2 ? h1 : '?';
+      document.getElementById('svg-v-h1').textContent = curStep >= 2 ? `v = ${vh1 >= 0 ? '+' : ''}${fmtPt(vh1, 1)}` : 'aguardando...';
+      document.getElementById('svg-val-h2').textContent = curStep >= 2 ? h2 : '?';
+      document.getElementById('svg-v-h2').textContent = curStep >= 2 ? `v = ${vh2 >= 0 ? '+' : ''}${fmtPt(vh2, 1)}` : 'aguardando...';
+
+      document.getElementById('svg-val-y').textContent = curStep >= 3 ? y : '?';
+      document.getElementById('svg-v-y').textContent = curStep >= 3 ? `v = ${vy >= 0 ? '+' : ''}${fmtPt(vy, 1)}` : 'aguardando...';
+
+      // Opacities & highlights
+      const inEdges = ['e-x1-h1', 'e-x1-h2', 'e-x2-h1', 'e-x2-h2', 'e-b1-h1', 'e-b1-h2'];
+      const outEdges = ['e-h1-y', 'e-h2-y', 'e-b2-y'];
+      inEdges.forEach(id => {
+        const e = document.getElementById(id);
+        e.style.opacity = curStep >= 2 ? '1' : '0.25';
+      });
+      outEdges.forEach(id => {
+        const e = document.getElementById(id);
+        e.style.opacity = curStep >= 3 ? '1' : '0.22';
+      });
+
+      document.getElementById('node-x1').classList.toggle('node-glow', curStep === 1);
+      document.getElementById('node-x2').classList.toggle('node-glow', curStep === 1);
+      document.getElementById('node-h1').classList.toggle('node-glow', curStep === 2);
+      document.getElementById('node-h2').classList.toggle('node-glow', curStep === 2);
+      document.getElementById('node-y').classList.toggle('node-glow', curStep === 3);
+
+      // Move Cartesian ring
+      const px = 67 + curX1 * 106;
+      const py = 156 - curX2 * 97;
+      const ring = document.getElementById('geo-active-ring');
+      ring.setAttribute('cx', px);
+      ring.setAttribute('cy', py);
+
+      document.getElementById('geo-label-in').textContent = `(${curX1}, ${curX2})`;
+      document.getElementById('geo-label-h').textContent = curStep >= 2 ? `(${h1}, ${h2})` : '(?, ?)';
+      const yLbl = document.getElementById('geo-label-y');
+      yLbl.textContent = curStep >= 3 ? y : '?';
+      yLbl.className = curStep >= 3
+        ? (y === 1 ? 'font-bold text-emerald-700' : 'font-bold text-rose-700')
+        : 'font-bold text-slate-400';
+
+      // Step narrative box
+      const box = document.getElementById('live-step-box');
+      if (curStep === 1) {
+        box.innerHTML = `<span class="font-bold text-indigo-700">Passo 1/3 (Entrada):</span> Apresentamos <span class="font-mono font-bold">x₁ = ${curX1}</span> e <span class="font-mono font-bold">x₂ = ${curX2}</span> à rede. Clique em <strong>▶ Próximo Passo</strong> para propagar esses sinais até a camada oculta.`;
+      } else if (curStep === 2) {
+        box.innerHTML = `<span class="font-bold text-indigo-700">Passo 2/3 (Camada Oculta):</span>
+          <span class="font-mono text-indigo-800">h₁ (OR): v = 1·${curX1} + 1·${curX2} − 0,5 = <strong>${fmtPt(vh1,1)}</strong> ⇒ h₁ = <strong>${h1}</strong></span> &nbsp;|&nbsp;
+          <span class="font-mono text-orange-800">h₂ (NAND): v = −1·${curX1} − 1·${curX2} + 1,5 = <strong>${fmtPt(vh2,1)}</strong> ⇒ h₂ = <strong>${h2}</strong></span>.
+          Agora clique em <strong>▶ Próximo Passo</strong> para calcular a camada de saída!`;
+      } else {
+        box.innerHTML = `<span class="font-bold text-emerald-700">Passo 3/3 (Camada de Saída — XOR):</span>
+          <span class="font-mono">v_y = 1·h₁ + 1·h₂ − 1,5 = 1·${h1} + 1·${h2} − 1,5 = <strong>${fmtPt(vy,1)}</strong> ⇒ <strong>y = ${y}</strong></span>.
+          A MLP acertou <span class="font-mono font-bold">XOR(${curX1}, ${curX2}) = ${y}</span>!`;
+      }
+    }
+
+    // =========================================================================
+    // 4. ABA 1 — LIVE REAL BACKPROPAGATION TRAINER ON XOR (SIGMOID MLP 2-2-1)
+    // =========================================================================
+    const xorData = [
+      { x: [0, 0], t: 0 },
+      { x: [0, 1], t: 1 },
+      { x: [1, 0], t: 1 },
+      { x: [1, 1], t: 0 },
+    ];
+    let mlpNet = null;
+
+    function sig(z) { return 1 / (1 + Math.exp(-z)); }
+
+    function randW() { return (Math.random() * 2 - 1) * 1.5; }
+
+    function resetLiveMlp() {
+      mlpNet = {
+        epochs: 0,
+        lr: 0.8,
+        // Hidden: 2 neurons, each has w1, w2, b
+        wh: [[randW(), randW(), randW()], [randW(), randW(), randW()]],
+        // Output: 1 neuron, w_h1, w_h2, b
+        wo: [randW(), randW(), randW()],
+      };
+      renderLiveMlp();
+    }
+
+    function forwardLive(x1, x2) {
+      const h1 = sig(x1 * mlpNet.wh[0][0] + x2 * mlpNet.wh[0][1] + mlpNet.wh[0][2]);
+      const h2 = sig(x1 * mlpNet.wh[1][0] + x2 * mlpNet.wh[1][1] + mlpNet.wh[1][2]);
+      const y = sig(h1 * mlpNet.wo[0] + h2 * mlpNet.wo[1] + mlpNet.wo[2]);
+      return { h1, h2, y };
+    }
+
+    function trainOneEpoch() {
+      for (const sample of xorData) {
+        const [x1, x2] = sample.x;
+        const t = sample.t;
+        const { h1, h2, y } = forwardLive(x1, x2);
+
+        // Output delta
+        const errOut = t - y;
+        const dOut = errOut * y * (1 - y);
+
+        // Hidden deltas
+        const dH1 = dOut * mlpNet.wo[0] * h1 * (1 - h1);
+        const dH2 = dOut * mlpNet.wo[1] * h2 * (1 - h2);
+
+        // Update output weights
+        mlpNet.wo[0] += mlpNet.lr * dOut * h1;
+        mlpNet.wo[1] += mlpNet.lr * dOut * h2;
+        mlpNet.wo[2] += mlpNet.lr * dOut;
+
+        // Update hidden weights
+        mlpNet.wh[0][0] += mlpNet.lr * dH1 * x1;
+        mlpNet.wh[0][1] += mlpNet.lr * dH1 * x2;
+        mlpNet.wh[0][2] += mlpNet.lr * dH1;
+
+        mlpNet.wh[1][0] += mlpNet.lr * dH2 * x1;
+        mlpNet.wh[1][1] += mlpNet.lr * dH2 * x2;
+        mlpNet.wh[1][2] += mlpNet.lr * dH2;
+      }
+      mlpNet.epochs++;
+    }
+
+    function computeMse() {
+      let s = 0;
+      for (const sample of xorData) {
+        const { y } = forwardLive(sample.x[0], sample.x[1]);
+        s += (sample.t - y) ** 2;
+      }
+      return s / 4;
+    }
+
+    function trainMlpSteps(n) {
+      for (let i = 0; i < n; i++) trainOneEpoch();
+      renderLiveMlp();
+    }
+
+    function trainMlpUntilConverge() {
+      let guard = 0;
+      while (computeMse() > 0.004 && guard < 12000) {
+        trainOneEpoch();
+        guard++;
+      }
+      // Rare saddle point fallback: re-seed cleanly and train
+      if (computeMse() > 0.02) {
+        resetLiveMlp();
+        for (let i = 0; i < 6000 && computeMse() > 0.004; i++) trainOneEpoch();
+      }
+      renderLiveMlp();
+    }
+
+    function renderLiveMlp() {
+      const mse = computeMse();
+      document.getElementById('live-epochs').textContent = mlpNet.epochs;
+      document.getElementById('live-mse').textContent = fmtPt(mse, 4);
+
+      const tbody = document.getElementById('live-xor-tbody');
+      tbody.innerHTML = xorData.map(s => {
+        const { y } = forwardLive(s.x[0], s.x[1]);
+        const cls = y >= 0.5 ? 1 : 0;
+        const ok = cls === s.t;
+        return `<tr>
+          <td class="py-1.5 px-3 text-center font-bold">(${s.x[0]}, ${s.x[1]})</td>
+          <td class="py-1.5 px-3 text-center font-bold">${s.t}</td>
+          <td class="py-1.5 px-3 text-center">${fmtPt(y, 3)}</td>
+          <td class="py-1.5 px-3 text-center">
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${ok ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+              ${cls} ${ok ? '✓' : '✗'}
+            </span>
+          </td>
+        </tr>`;
+      }).join('');
+
+      // Draw 2D decision heatmap on canvas
+      const canvas = document.getElementById('xor-canvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      const step = 4;
+      for (let py = 0; py < H; py += step) {
+        for (let px = 0; px < W; px += step) {
+          const x1 = -0.25 + (px / W) * 1.5;
+          const x2 = 1.25 - (py / H) * 1.5;
+          const { y } = forwardLive(x1, x2);
+          // Interpolate soft red (y=0) -> white (0.5) -> soft emerald (y=1)
+          const r = Math.round(254 * (1 - y) + 16 * y);
+          const g = Math.round(215 * (1 - y) + 185 * y);
+          const b = Math.round(215 * (1 - y) + 129 * y);
+          ctx.fillStyle = `rgba(${r},${g},${b},0.65)`;
+          ctx.fillRect(px, py, step, step);
+        }
+      }
+      // Draw XOR points
+      xorData.forEach(s => {
+        const cx = ((s.x[0] + 0.25) / 1.5) * W;
+        const cy = ((1.25 - s.x[1]) / 1.5) * H;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.fillStyle = s.t === 1 ? '#0f766e' : '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = s.t === 1 ? '#0f172a' : '#dc2626';
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 11px JetBrains Mono, monospace';
+        ctx.fillText(`(${s.x[0]},${s.x[1]})`, cx - 18, cy + (s.x[1] === 1 ? -13 : 20));
+      });
+    }
+
+    // =========================================================================
+    // 5. ABA 2 — ACTIVATION FUNCTIONS INTERACTIVE LAB
+    // =========================================================================
+    const ACT_META = {
+      step: {
+        title: 'Função Degrau (Limiar / Step)',
+        formula: 'φ(v) = 1 se v ≥ 0;  senão 0',
+        color: '#334155',
+        ymin: -0.5, ymax: 1.5, yticks: [0, 1],
+        fn: v => (v >= 0 ? 1 : 0),
+        desc: 'Decisão binária rígida (“ligado” ou “desligado”). Funciona no Perceptron simples, mas sua descontinuidade em v = 0 impede ajustes suaves dos pesos em camadas ocultas (derivada zero em quase todo ponto).',
+        tip: '<strong>Dica didática:</strong> Arraste v de −0,1 para +0,1 e observe o salto brusco! Pequenas variações nos pesos não produzem mudanças suaves na saída.'
+      },
+      sigmoid: {
+        title: 'Função Sigmóide (Logística)',
+        formula: 'σ(v) = 1 / (1 + e⁻ᵛ)',
+        color: '#4f46e5',
+        ymin: -0.3, ymax: 1.3, yticks: [0, 0.5, 1],
+        fn: v => 1 / (1 + Math.exp(-v)),
+        desc: 'Curva suave em formato de “S” que mapeia qualquer número real para o intervalo contínuo (0, 1). Muito útil quando queremos interpretar a saída como probabilidade (classificação binária).',
+        tip: '<strong>Dica didática:</strong> Teste v = 0 (saída exata 0,5) e valores extremos como v = −6 ou +6 — note como a curva “achata” (saturação/gradiente desvanecente).'
+      },
+      tanh: {
+        title: 'Tangente Hiperbólica (Tanh)',
+        formula: 'tanh(v) = (eᵛ − e⁻ᵛ) / (eᵛ + e⁻ᵛ)',
+        color: '#0d9488',
+        ymin: -1.4, ymax: 1.4, yticks: [-1, 0, 1],
+        fn: v => Math.tanh(v),
+        desc: 'Semelhante à Sigmóide, mas centrada em zero com saída no intervalo (−1, +1). Por produzir saídas negativas e positivas simétricas, costuma convergir mais rápido que a Sigmóide em camadas ocultas.',
+        tip: '<strong>Dica didática:</strong> Compare Sigmóide e Tanh em v = −2 e v = 0: enquanto Sigmóide só gera positivos, a Tanh distingue claramente sinais negativos e positivos.'
+      },
+      relu: {
+        title: 'ReLU (Rectified Linear Unit)',
+        formula: 'ReLU(v) = max(0, v)',
+        color: '#ea580c',
+        ymin: -1.2, ymax: 6.5, yticks: [0, 2, 4, 6],
+        fn: v => Math.max(0, v),
+        desc: 'Zera todos os valores negativos e mantém linearmente os positivos. É computacionalmente muito rápida e evita saturação para valores positivos, sendo o padrão atual nas camadas ocultas de redes profundas (Deep Learning).',
+        tip: '<strong>Dica didática:</strong> Experimente qualquer valor negativo (ex.: −4, −2, −0,5): a ReLU sempre desativa o neurônio retornando exatamente 0!'
+      }
+    };
+
+    let currentAct = 'step';
+    let currentV = 0.0;
+
+    function selectActFunc(key) {
+      currentAct = key;
+      document.querySelectorAll('.fn-pill').forEach(btn => {
+        btn.className = 'fn-pill px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
+      });
+      const colors = {
+        step: 'bg-slate-800 text-white border-slate-800',
+        sigmoid: 'bg-indigo-600 text-white border-indigo-600',
+        tanh: 'bg-teal-600 text-white border-teal-600',
+        relu: 'bg-orange-600 text-white border-orange-600',
+      };
+      document.getElementById(`fn-btn-${key}`).className = `fn-pill px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${colors[key]}`;
+      drawActivationGraph();
+    }
+
+    function setVValue(val) {
+      let n = parseFloat(val);
+      if (Number.isNaN(n)) return;
+      n = Math.max(-6, Math.min(6, n));
+      currentV = n;
+      document.getElementById('v-slider').value = n;
+      document.getElementById('v-number').value = n;
+      updateActComparison();
+      drawActivationGraph();
+    }
+
+    function updateActComparison() {
+      const v = currentV;
+      document.getElementById('cmp-v-label').textContent = `v = ${fmtPt(v, 1)}`;
+      document.getElementById('cmp-step').textContent = ACT_META.step.fn(v);
+      document.getElementById('cmp-sigmoid').textContent = fmtPt(ACT_META.sigmoid.fn(v), 2);
+      document.getElementById('cmp-tanh').textContent = fmtPt(ACT_META.tanh.fn(v), 2);
+      document.getElementById('cmp-relu').textContent = fmtPt(ACT_META.relu.fn(v), 2);
+    }
+
+    function drawActivationGraph() {
+      const m = ACT_META[currentAct];
+      document.getElementById('act-graph-title').textContent = m.title;
+      document.getElementById('act-graph-formula').textContent = m.formula;
+      document.getElementById('act-graph-desc').textContent = m.desc;
+      document.getElementById('act-tip-box').innerHTML = m.tip;
+
+      const svg = document.getElementById('act-svg');
+      const padL = 46, padR = 20, padT = 20, padB = 30;
+      const W = 500, H = 280;
+      const xmin = -6, xmax = 6;
+      const ymin = m.ymin, ymax = m.ymax;
+
+      const toX = vx => padL + ((vx - xmin) / (xmax - xmin)) * (W - padL - padR);
+      const toY = vy => (H - padB) - ((vy - ymin) / (ymax - ymin)) * (H - padT - padB);
+
+      let html = '';
+
+      // Grid lines
+      for (let gx = -6; gx <= 6; gx += 2) {
+        const px = toX(gx);
+        html += `<line x1="${px}" y1="${padT}" x2="${px}" y2="${H-padB}" stroke="#f1f5f9" stroke-width="1"/>`;
+        html += `<text x="${px}" y="${H-10}" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#64748b">${gx < 0 ? '−'+Math.abs(gx) : gx}</text>`;
+      }
+      m.yticks.forEach(yt => {
+        const py = toY(yt);
+        html += `<line x1="${padL}" y1="${py}" x2="${W-padR}" y2="${py}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="4,4"/>`;
+        html += `<text x="${padL-8}" y="${py+3.5}" text-anchor="end" font-family="JetBrains Mono" font-size="10" fill="#64748b">${String(yt).replace('.',',').replace('-','−')}</text>`;
+      });
+
+      // Axes
+      const x0 = toX(0), y0 = toY(0);
+      html += `<line x1="${padL}" y1="${y0}" x2="${W-padR}" y2="${y0}" stroke="#94a3b8" stroke-width="1.5"/>`;
+      html += `<line x1="${x0}" y1="${padT}" x2="${x0}" y2="${H-padB}" stroke="#94a3b8" stroke-width="1.5"/>`;
+      html += `<text x="${W-padR-4}" y="${y0-6}" text-anchor="end" font-size="11" font-weight="700" fill="#475569">v</text>`;
+      html += `<text x="${x0+8}" y="${padT+10}" font-size="11" font-weight="700" fill="#475569">φ(v)</text>`;
+
+      // Curve
+      if (currentAct === 'step') {
+        html += `<line x1="${toX(xmin)}" y1="${toY(0)}" x2="${toX(0)}" y2="${toY(0)}" stroke="${m.color}" stroke-width="3.2"/>`;
+        html += `<line x1="${toX(0)}" y1="${toY(0)}" x2="${toX(0)}" y2="${toY(1)}" stroke="${m.color}" stroke-width="1.5" stroke-dasharray="4,4"/>`;
+        html += `<line x1="${toX(0)}" y1="${toY(1)}" x2="${toX(xmax)}" y2="${toY(1)}" stroke="${m.color}" stroke-width="3.2"/>`;
+        html += `<circle cx="${toX(0)}" cy="${toY(0)}" r="4.5" fill="#ffffff" stroke="${m.color}" stroke-width="2.2"/>`;
+        html += `<circle cx="${toX(0)}" cy="${toY(1)}" r="4.5" fill="${m.color}"/>`;
+      } else {
+        const pts = [];
+        for (let k = 0; k <= 160; k++) {
+          const vx = xmin + (xmax - xmin) * (k / 160);
+          const vy = m.fn(vx);
+          pts.push(`${toX(vx).toFixed(1)},${toY(vy).toFixed(1)}`);
+        }
+        html += `<polyline points="${pts.join(' ')}" fill="none" stroke="${m.color}" stroke-width="3.2" stroke-linecap="round"/>`;
+      }
+
+      // Active point (currentV, phi(currentV))
+      const fy = m.fn(currentV);
+      const px = toX(currentV);
+      const py = toY(fy);
+      html += `<line x1="${px}" y1="${y0}" x2="${px}" y2="${py}" stroke="${m.color}" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.7"/>`;
+      html += `<line x1="${x0}" y1="${py}" x2="${px}" y2="${py}" stroke="${m.color}" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.7"/>`;
+      html += `<circle cx="${px}" cy="${py}" r="6.5" fill="${m.color}" stroke="#ffffff" stroke-width="2.5"/>`;
+
+      // Floating coordinate pill
+      const lblX = Math.min(W - 95, Math.max(padL + 55, px));
+      const lblY = py > padT + 36 ? py - 15 : py + 24;
+      const coordText = `(${fmtPt(currentV,1)} ; ${fmtPt(fy, currentAct === 'step' ? 0 : 2)})`;
+      html += `<rect x="${lblX-52}" y="${lblY-12}" width="104" height="20" rx="6" fill="#0f172a" opacity="0.9"/>`;
+      html += `<text x="${lblX}" y="${lblY+2}" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" font-weight="700" fill="#ffffff">${coordText}</text>`;
+
+      svg.innerHTML = html;
+    }
+
+    // =========================================================================
+    // 6. ABA 2 — SOFTMAX SIMULATOR
+    // =========================================================================
+    function setSoftmaxPreset(z1, z2, z3) {
+      document.getElementById('sm-z1').value = z1;
+      document.getElementById('sm-z2').value = z2;
+      document.getElementById('sm-z3').value = z3;
+      updateSoftmax();
+    }
+
+    function updateSoftmax() {
+      const z = [
+        parseFloat(document.getElementById('sm-z1').value),
+        parseFloat(document.getElementById('sm-z2').value),
+        parseFloat(document.getElementById('sm-z3').value),
+      ];
+      const names = ['Gato', 'Cachorro', 'Pássaro'];
+      const exps = z.map(v => Math.exp(v));
+      const sumExp = exps.reduce((a, b) => a + b, 0);
+      const probs = exps.map(e => e / sumExp);
+
+      let maxIdx = 0;
+      for (let i = 1; i < 3; i++) if (probs[i] > probs[maxIdx]) maxIdx = i;
+
+      for (let i = 0; i < 3; i++) {
+        const idx = i + 1;
+        document.getElementById(`sm-z${idx}-val`).textContent = fmtPt(z[i], 1);
+        document.getElementById(`sm-e${idx}`).textContent = `(e^${fmtPt(z[i],1)} = ${fmtPt(exps[i], 2)})`;
+        const pct = probs[i] * 100;
+        document.getElementById(`sm-p${idx}`).textContent = `${fmtPt(pct, 1)}%`;
+        document.getElementById(`sm-bar${idx}`).style.width = `${pct.toFixed(1)}%`;
+      }
+      document.getElementById('sm-winner').textContent = names[maxIdx];
+    }
+
+    // =========================================================================
+    // INIT
+    // =========================================================================
+    selectXorInput(0, 0);
+    setStep(3);
+    resetLiveMlp();
+    updateActComparison();
+    drawActivationGraph();
+    updateSoftmax();
+    updateProgress();
+  </script>
+</body>
+</html>
